@@ -34,7 +34,7 @@ st.markdown(
     <style>
       .stApp {{ background: {COLORS['paper']}; color: {COLORS['ink']}; }}
       [data-testid="stSidebar"] {{ background: #EEE9DD; border-right: 1px solid #D8D0C0; }}
-      .block-container {{ padding-top: 2.2rem; padding-bottom: 4rem; max-width: 1380px; }}
+      .block-container {{ padding-top: 4.6rem; padding-bottom: 4rem; max-width: 1380px; }}
       h1, h2, h3 {{ color: {COLORS['ink']}; letter-spacing: -0.025em; }}
       h1 {{ font-size: 2.55rem !important; font-weight: 650 !important; }}
       h2 {{ margin-top: 1.2rem !important; }}
@@ -42,7 +42,7 @@ st.markdown(
         background: white; border: 1px solid #DDD7CA; border-radius: 4px;
         padding: 1rem 1.1rem; box-shadow: none;
       }}
-      [data-testid="stMetricLabel"] {{ color: {COLORS['muted']}; }}
+      [data-testid="stMetricLabel"] {{ color: #4D5851 !important; font-weight: 600; }}
       [data-testid="stMetricValue"] {{ color: {COLORS['ink']}; }}
       .eyebrow {{ color: {COLORS['forest']}; font-size: .78rem; font-weight: 700;
         letter-spacing: .15em; text-transform: uppercase; margin-bottom: .3rem; }}
@@ -55,6 +55,22 @@ st.markdown(
       div.stButton > button, div.stDownloadButton > button {{
         border-radius: 3px; border-color: {COLORS['forest']}; color: {COLORS['forest']};
       }}
+      [data-testid="stSidebar"] * {{ color: {COLORS['ink']} !important; }}
+      [data-testid="stSidebar"] label,
+      [data-testid="stSidebar"] p,
+      [data-testid="stSidebar"] span {{ color: #354039 !important; }}
+      [data-testid="stSidebar"] [role="radiogroup"] label {{ color: #FFFFFF !important; }}
+      [data-testid="stSidebar"] button {{ color: {COLORS['ink']} !important; }}
+      [data-testid="stSidebar"] [data-testid="stDownloadButton"] button {{
+        background: {COLORS['forest']} !important; border-color: {COLORS['forest']} !important;
+        color: #FFFFFF !important; font-weight: 650;
+      }}
+      .driver-card {{ background: #FFFFFF; border: 1px solid #DDD7CA; border-top: 3px solid {COLORS['forest']};
+        padding: .9rem 1rem; min-height: 118px; }}
+      .driver-title {{ color: {COLORS['muted']}; font-size: .76rem; font-weight: 700;
+        letter-spacing: .08em; text-transform: uppercase; }}
+      .driver-value {{ color: {COLORS['ink']}; font-size: 1.35rem; font-weight: 700; margin: .25rem 0; }}
+      .driver-note {{ color: {COLORS['muted']}; font-size: .82rem; line-height: 1.35; }}
       hr {{ border-color: #DED8CB; }}
     </style>
     """,
@@ -150,6 +166,7 @@ def chart_layout(fig, height=380):
         font=dict(color=COLORS["ink"], family="Arial"),
         margin=dict(l=10, r=10, t=48, b=10),
         legend_title_text="",
+        legend=dict(font=dict(color=COLORS["ink"], size=12), bgcolor="rgba(0,0,0,0)"),
         hoverlabel=dict(bgcolor="white"),
     )
     fig.update_xaxes(showgrid=False, linecolor="#D8D0C0")
@@ -206,6 +223,23 @@ with tabs[0]:
             unsafe_allow_html=True,
         )
 
+    st.markdown("### What drives this case")
+    forecast = model["scenarios"][scenario]
+    fy27_margin = forecast["ebitda"][0] / forecast["revenue"][0]
+    market_gap = model["market_price"] - result["per_share"]
+    d1, d2, d3, d4 = st.columns(4)
+    driver_items = [
+        (d1, "FY27E development revenue", f"₹{forecast['revenue'][0]:,.0f} Cr", "Booking-led revenue recognition assumption"),
+        (d2, "FY27E EBITDA margin", f"{fy27_margin:.1%}", "Starting development-business operating margin"),
+        (d3, "Discount rate / terminal growth", f"{wacc:.1%} / {growth:.1%}", "Primary DCF valuation assumptions"),
+        (d4, "Market value above model", f"₹{market_gap:,.2f}/share", "Value not captured by the explicit forecast"),
+    ]
+    for col, title, value, note in driver_items:
+        col.markdown(
+            f'<div class="driver-card"><div class="driver-title">{title}</div><div class="driver-value">{value}</div><div class="driver-note">{note}</div></div>',
+            unsafe_allow_html=True,
+        )
+
     left, right = st.columns([1.15, 1])
     with left:
         bridge = pd.DataFrame({
@@ -215,6 +249,7 @@ with tabs[0]:
         fig = px.bar(bridge, x="Component", y="Value", title="Equity value bridge", text_auto=".3s",
                      color="Component", color_discrete_sequence=[COLORS["forest"], COLORS["sage"], COLORS["gold"], "#D2B47A", COLORS["rust"]])
         fig.update_traces(textposition="outside", hovertemplate="%{x}<br>₹%{y:,.0f} Cr<extra></extra>")
+        fig.update_yaxes(title="₹ crore")
         st.plotly_chart(chart_layout(fig), use_container_width=True)
     with right:
         dcf = pd.DataFrame({"Component": ["Explicit forecast", "Terminal value"], "Value": [result["explicit"], result["terminal"]]})
@@ -224,6 +259,8 @@ with tabs[0]:
         st.plotly_chart(chart_layout(fig), use_container_width=True)
 
 with tabs[1]:
+    st.markdown("### Scenario valuation range")
+    st.caption("Each case changes the operating forecast, WACC, terminal growth and DCCDL valuation haircut together. These are coherent cases, not isolated sensitivities.")
     scenario_results = []
     for name in ["Bear", "Base", "Bull"]:
         d = model["defaults"][name]
@@ -243,6 +280,8 @@ with tabs[1]:
     st.dataframe(display, hide_index=True, use_container_width=True)
 
 with tabs[2]:
+    st.markdown(f"### {scenario} operating forecast")
+    st.caption("Revenue is derived from sales-booking assumptions and recognition rates. EBITDA margins reflect the expected project and delivery mix.")
     data = model["scenarios"][scenario]
     forecast = pd.DataFrame({"Year": model["years"], "Revenue": data["revenue"], "EBITDA": data["ebitda"], "FCFF": data["fcff"]})
     forecast["EBITDA margin"] = forecast["EBITDA"] / forecast["Revenue"]
@@ -311,6 +350,12 @@ with tabs[4]:
         - DCCDL uses disclosed GAV rather than a separate asset-level DCF.
         - The result is a scenario-based valuation, not a price target or investment recommendation.
         """)
+    st.divider()
+    st.markdown("### Current model conclusion")
+    st.markdown(
+        f"The explicit {scenario.lower()} case produces **₹{result['per_share']:,.2f} per share** versus a market price of **₹{model['market_price']:,.2f}**. "
+        "The difference represents expectations for future launches, land-bank monetisation and optionality that are not explicitly forecast. It is therefore not sufficient, by itself, to conclude that the stock is overvalued."
+    )
     st.divider()
     h = model["historical"]
     history = pd.DataFrame({"Year": h["years"], "Revenue": h["revenue"], "Net profit": h["profit"]})
